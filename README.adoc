@@ -58,6 +58,9 @@ docker run -p 53:53/udp -p 53:53/tcp 0xerr0r/dns-mokka
 
 NOTE: You need to pass the configuration as environment variables to the docker container.
 
+At the default log level, DNS-Mokka logs `DNS-Mokka ready` once both UDP and TCP listeners have started.
+Container tests can wait for this message with `wait.ForLog("DNS-Mokka ready")` in Testcontainers for Go.
+
 == Configuration
 
 DNS-MOKKA can be configured with environment variables.

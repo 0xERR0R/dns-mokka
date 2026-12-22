@@ -11,6 +11,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	log "github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 )
 
 var (
@@ -35,20 +36,27 @@ var _ = BeforeSuite(func() {
 
 	Expect(err).Should(Succeed())
 
-	// start server
-	go func() {
-		sut.Start()
-	}()
-
-	// wait for server start
-	Eventually(func() error {
-		msg := new(dns.Msg)
-		msg.SetQuestion(dns.Fqdn("google.de."), dns.TypeA)
-		_, err := requestServer(msg, "udp")
-
-		return err
-	}, "5s").Should(BeNil())
+	logger := log.StandardLogger()
+	previousHooks := logger.ReplaceHooks(make(log.LevelHooks))
+	defer logger.ReplaceHooks(previousHooks)
+	hook := test.NewGlobal()
+	sut.Start()
 	DeferCleanup(sut.Stop)
+
+	// Wait for the same readiness signal as container clients.
+	ready := HaveField("Message", "DNS-Mokka ready")
+	Eventually(hook.AllEntries, "5s").Should(ContainElement(ready))
+	entries := hook.AllEntries()
+	for i, entry := range entries {
+		if entry.Message == "DNS-Mokka ready" {
+			Expect(entries[:i]).To(ContainElements(
+				HaveField("Message", HavePrefix("UDP server is up and running")),
+				HaveField("Message", HavePrefix("TCP server is up and running")),
+			))
+			Expect(entries[i+1:]).NotTo(ContainElement(ready))
+			break
+		}
+	}
 })
 
 var _ = Describe("Server", func() {

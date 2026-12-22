@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/0xERR0R/dns-mokka/config"
 	"github.com/0xERR0R/dns-mokka/mock"
@@ -51,9 +52,6 @@ func createUDPServer(address string) *dns.Server {
 		Addr:    address,
 		Net:     "udp",
 		Handler: dns.NewServeMux(),
-		NotifyStartedFunc: func() {
-			log.Infof("UDP server is up and running on: '%s'", address)
-		},
 		UDPSize: maxUDPSize,
 	}
 }
@@ -63,9 +61,6 @@ func createTCPServer(address string) *dns.Server {
 		Addr:    address,
 		Net:     "tcp",
 		Handler: dns.NewServeMux(),
-		NotifyStartedFunc: func() {
-			log.Infof("TCP server is up and running on: '%s'", address)
-		},
 	}
 }
 
@@ -150,8 +145,14 @@ func (s *Server) processRules(rulesForType []config.RegexRule, name string) (ans
 func (s *Server) Start() {
 	log.Info("Starting server")
 
+	var started atomic.Int64
 	for _, srv := range s.dnsServers {
-		srv := srv
+		srv.NotifyStartedFunc = func() {
+			log.Infof("%s server is up and running on: '%s'", strings.ToUpper(srv.Net), srv.Addr)
+			if started.Add(1) == int64(len(s.dnsServers)) {
+				log.Info("DNS-Mokka ready")
+			}
+		}
 
 		go func() {
 			if err := srv.ListenAndServe(); err != nil {
